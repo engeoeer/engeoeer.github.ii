@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>円高・円安 直感シミュレーター</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Noto Sans JP & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@700;800;900&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans JP', 'Inter', sans-serif;
+            background-color: #f1f5f9;
+            color: #1e293b;
+        }
+        .font-num {
+            font-family: 'Inter', 'Noto Sans JP', sans-serif;
+        }
+
+        /* シーソーの滑らかな回転アニメーション */
+        .seesaw-beam {
+            transition: transform 0.65s cubic-bezier(0.34, 1.56, 0.64, 1);
+            transform-origin: 200px 135px;
+        }
+        /* シーソー上の重りを常に水平に保つための逆回転 */
+        .seesaw-counter-rotate {
+            transition: transform 0.65s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        /* 円ブロック出現アニメーション */
+        @keyframes blockPop {
+            0% { transform: scale(0.6) translateY(-8px); opacity: 0; }
+            100% { transform: scale(1) translateY(0); opacity: 1; }
+        }
+        .block-item {
+            animation: blockPop 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        /* 正解時：弾むポップアップアニメーション */
+        @keyframes bouncePop {
+            0% { transform: scale(0.75); }
+            45% { transform: scale(1.18); }
+            70% { transform: scale(0.94); }
+            100% { transform: scale(1); }
+        }
+        .anim-correct {
+            animation: bouncePop 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        /* 不正解時：左右に揺れるシェイクアニメーション */
+        @keyframes shakeError {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-8px); }
+            40% { transform: translateX(8px); }
+            60% { transform: translateX(-6px); }
+            80% { transform: translateX(6px); }
+        }
+        .anim-wrong {
+            animation: shakeError 0.42s ease-in-out forwards;
+        }
+
+        /* カスタムスライダー */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 12px;
+            border-radius: 999px;
+            background: linear-gradient(to right, #3b82f6 0%, #cbd5e1 25%, #f43f5e 100%);
+            outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: #1e293b;
+            cursor: pointer;
+            border: 4px solid #ffffff;
+            box-shadow: 0 3px 8px rgba(15, 23, 42, 0.35);
+            transition: transform 0.15s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+    </style>
+</head>
+<body class="min-h-screen pb-14">
+
+    <!-- ヘッダー -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+        <div class="max-w-6xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center font-black text-xl shadow-sm">
+                    $⇄¥
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-black text-slate-900 tracking-tight">円高・円安 直感シミュレーター</h1>
+                    <p class="text-xs text-slate-500 font-medium">「円の買う力（円パワー）」と「ブロックの山」で仕組みを体感しよう</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 text-xs font-bold bg-slate-100 text-slate-600 px-3 py-1.5 rounded-xl">
+                <span>基準レート：</span>
+                <span class="font-num text-slate-900 font-black">1ドル ＝ 100円</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-4 pt-6 space-y-6">
+
+        <!-- 1. シチュエーション選択 & レート操作パネル -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+                <div>
+                    <span class="text-xs font-black tracking-wider text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg">STEP 1：シチュエーションを選ぶ</span>
+                    <h2 class="text-base sm:text-lg font-black text-slate-800 mt-1.5">ボタンを押して為替レートを動かしてみよう</h2>
+                </div>
+
+                <!-- 現在のレート大表示 -->
+                <div class="flex flex-wrap items-center gap-3 bg-slate-50 px-4 py-2.5 rounded-2xl border border-slate-200">
+                    <span class="text-xs sm:text-sm font-bold text-slate-500">現在のレート</span>
+                    <div class="text-2xl sm:text-3xl font-black font-num text-slate-900">
+                        1ドル ＝ <span id="rateDisplay" class="text-slate-800">100</span>円
+                    </div>
+                    <span id="zoneBadge" class="px-3 py-1 rounded-xl text-xs sm:text-sm font-black bg-slate-200 text-slate-700">
+                        基準レート
+                    </span>
+                </div>
+            </div>
+
+            <!-- 4つのクイックプリセットボタン -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mt-5">
+                <button onclick="setRate(80)" data-rate="80" class="preset-btn p-3.5 rounded-2xl border-2 border-slate-200 bg-white hover:border-blue-400 text-left transition cursor-pointer">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-black text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md">円高ゾーン</span>
+                        <span class="text-base">💪</span>
+                    </div>
+                    <div class="text-lg sm:text-xl font-black font-num text-slate-900 mt-1.5">超円高 (1ドル = 80円)</div>
+                    <div class="text-xs text-slate-500 mt-0.5">円パワー最強！ブロック少量</div>
+                </button>
+
+                <button onclick="setRate(100)" data-rate="100" class="preset-btn p-3.5 rounded-2xl border-2 border-slate-800 bg-slate-50 text-left transition cursor-pointer">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-black text-slate-700 bg-slate-200 px-2 py-0.5 rounded-md">スタート地点</span>
+                        <span class="text-base">⚖️</span>
+                    </div>
+                    <div class="text-lg sm:text-xl font-black font-num text-slate-900 mt-1.5">基準・標準 (1ドル = 100円)</div>
+                    <div class="text-xs text-slate-500 mt-0.5">ここを基準に損得を比べよう</div>
+                </button>
+
+                <button onclick="setRate(150)" data-rate="150" class="preset-btn p-3.5 rounded-2xl border-2 border-slate-200 bg-white hover:border-orange-400 text-left transition cursor-pointer">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-black text-orange-600 bg-orange-50 px-2 py-0.5 rounded-md">円安ゾーン</span>
+                        <span class="text-base">📦</span>
+                    </div>
+                    <div class="text-lg sm:text-xl font-black font-num text-slate-900 mt-1.5">円安 (1ドル = 150円)</div>
+                    <div class="text-xs text-slate-500 mt-0.5">ブロックの山が高くなる！</div>
+                </button>
+
+                <button onclick="setRate(200)" data-rate="200" class="preset-btn p-3.5 rounded-2xl border-2 border-slate-200 bg-white hover:border-rose-500 text-left transition cursor-pointer">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-black text-rose-600 bg-rose-50 px-2 py-0.5 rounded-md">超円安ゾーン</span>
+                        <span class="text-base">🏔️</span>
+                    </div>
+                    <div class="text-lg sm:text-xl font-black font-num text-slate-900 mt-1.5">超円安 (1ドル = 200円)</div>
+                    <div class="text-xs text-slate-500 mt-0.5">円ブロックが大量に必要！</div>
+                </button>
+            </div>
+
+            <!-- 微調整スライダー (50円〜250円) -->
+            <div class="mt-5 pt-4 border-t border-slate-100">
+                <div class="flex justify-between text-xs font-bold mb-2">
+                    <span class="text-blue-600">← 超円高（50円：ブロック5個）</span>
+                    <span class="text-slate-500">スライダーで自由に調整（50円〜250円）</span>
+                    <span class="text-rose-600">超円安（250円：ブロック25個） →</span>
+                </div>
+                <input id="rateSlider" type="range" min="50" max="250" step="10" value="100" oninput="setRate(Number(this.value))" class="w-full">
+            </div>
+        </section>
+
+        <!-- 2. メイン視覚化エリア（左：円ブロックの山＆円パワー / 右：シーソー[左ドル・右円]） -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+            <!-- 視覚化 ①：円ブロックの山 & 円パワーゲージ (7カラム) -->
+            <section class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-black tracking-wider text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-lg">視覚化 ①：円ブロックの山 ＆ 円パワー</span>
+                        <span class="text-xs font-bold text-slate-400">1ブロック ＝ 10円</span>
+                    </div>
+                    <h3 class="text-lg font-black text-slate-800">「1ドル」と交換するために必要な円ブロックの山</h3>
+                    <p id="blockCalloutText" class="text-sm font-bold text-slate-600 mt-1">
+                        基準：1ドルを手に入れるのに、10円ブロックが10個必要です。
+                    </p>
+
+                    <!-- RPG風 円パワーゲージ (HPゲージ) -->
+                    <div class="mt-4 bg-slate-50 rounded-2xl p-4 border border-slate-200">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <div class="flex items-center gap-1.5">
+                                <span class="text-base">⚡</span>
+                                <span class="text-sm font-black text-slate-800">円パワーゲージ（海外のモノを買う力）</span>
+                            </div>
+                            <span id="powerValueText" class="text-sm font-black text-slate-700">標準パワー（65%）</span>
+                        </div>
+                        <div class="w-full h-5 bg-slate-200 rounded-full overflow-hidden p-0.5 shadow-inner">
+                            <div id="powerBar" class="h-full rounded-full transition-all duration-500 bg-emerald-500" style="width: 65%;"></div>
+                        </div>
+                        <div class="flex justify-between text-[11px] font-bold text-slate-500 mt-1.5">
+                            <span>円安 ＝ パワー低下（大量の円が必要）</span>
+                            <span>円高 ＝ パワー上昇（少量の円で済む）</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 比較ステージ：固定の「$1ゴールドブロック」 vs 積み上がる「10円ブロックの山」 -->
+                <div class="mt-5 bg-gradient-to-b from-slate-50 to-slate-100 rounded-2xl border border-slate-200 p-4 sm:p-6 min-h-[300px] flex items-end justify-around relative">
+                    <div class="absolute inset-x-4 bottom-12 border-b-2 border-dashed border-slate-300 pointer-events-none"></div>
+
+                    <!-- 固定：$1 ゴールドブロック -->
+                    <div class="flex flex-col items-center z-10 w-1/3">
+                        <span class="mb-2 text-[11px] font-black text-amber-800 bg-amber-100 border border-amber-300 px-2.5 py-0.5 rounded-full">主役（基準）</span>
+                        <div class="w-24 sm:w-28 h-24 sm:h-28 rounded-2xl bg-gradient-to-br from-amber-400 to-yellow-500 border-b-4 border-amber-700 shadow-md flex flex-col items-center justify-center text-white">
+                            <span class="text-xs font-black tracking-wider opacity-90">米ドル</span>
+                            <span class="text-3xl sm:text-4xl font-black font-num leading-none mt-0.5">$1</span>
+                        </div>
+                        <div class="mt-3 text-center">
+                            <div class="text-sm font-black text-slate-800">1ドル</div>
+                            <div class="text-[11px] text-slate-500 font-bold">大きさは常に同じ</div>
+                        </div>
+                    </div>
+
+                    <!-- 中央のイコール記号 -->
+                    <div class="flex flex-col items-center justify-center pb-14 z-10">
+                        <span class="text-2xl sm:text-3xl font-black text-slate-400">＝</span>
+                    </div>
+
+                    <!-- 変動：10円ブロックの山 -->
+                    <div class="flex flex-col items-center z-10 w-1/2">
+                        <span id="blockCountBadge" class="mb-2 text-xs font-black text-slate-700 bg-slate-200 px-3 py-0.5 rounded-full">10円ブロック 10個</span>
+                        <div id="yenBlockPile" class="w-full max-w-[180px] flex flex-col-reverse items-center justify-start gap-1 min-h-[112px]">
+                            <!-- JSで10円ブロックを積み上げ描画 -->
+                        </div>
+                        <div class="mt-3 text-center">
+                            <div class="text-sm font-black text-slate-800"><span id="pileYenTotal" class="font-num">100</span>円分</div>
+                            <div class="text-[11px] text-slate-500 font-bold">必要な円の量</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 視覚化 ②：円とドルのシーソー関係 [左＝日本円、右＝米ドル] (5カラム) -->
+            <section class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-black tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg">視覚化 ②：価値のシーソー関係</span>
+                        <span class="text-xs font-bold text-slate-400">左：円 ／ 右：ドル</span>
+                    </div>
+                    <h3 class="text-lg font-black text-slate-800">「日本円」と「米ドル」のシーソー</h3>
+                    <p class="text-sm text-slate-600 mt-1">
+                        左側の<strong>「日本円」</strong>が上（<strong>円高</strong>）なら、右側の<strong>「米ドル」</strong>は下（<strong>ドル安</strong>）になります。
+                    </p>
+                </div>
+
+                <!-- SVG シーソー（左側：日本円＋縦軸[上:円高/下:円安] / 右側：米ドル＋縦軸[上:ドル高/下:ドル安]） -->
+            <!-- 視覚化 ②：円とドルのシーソー関係 [左＝米ドル、右＝日本円] (5カラム) -->
+            <section class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <span class="text-xs font-black tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-1 rounded-lg">視覚化 ②：価値のシーソー関係</span>
+                        <span class="text-xs font-bold text-slate-400">左：ドル ／ 右：円</span>
+                    </div>
+                    <h3 class="text-lg font-black text-slate-800">「米ドル」と「日本円」のシーソー</h3>
+                    <p class="text-sm text-slate-600 mt-1">
+                        右側の<strong>「日本円」</strong>が上（<strong>円高</strong>）なら、左側の<strong>「米ドル」</strong>は下（<strong>ドル安</strong>）になります。
+                    </p>
+                </div>
+
+                <!-- SVG シーソー（左側：米ドル / 右側：日本円＋縦軸[上:円高/下:円安]） -->
+                <div class="my-4 bg-slate-50 rounded-2xl border border-slate-200 p-4 flex flex-col items-center">
+                    <svg viewBox="0 0 420 245" class="w-full max-w-[380px] h-auto overflow-visible">
+                        <defs>
+                            <marker id="arrowUpBlue" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                                <path d="M 0 10 L 5 0 L 10 10 z" fill="#2563eb" />
+                            </marker>
+                            <marker id="arrowDownRose" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                                <path d="M 0 0 L 5 10 L 10 0 z" fill="#e11d48" />
+                            </marker>
+                        </defs>
+
+                        <!-- 水平基準ライン -->
+                        <line x1="42" y1="135" x2="378" y2="135" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="6 6" />
+                        <text x="210" y="125" text-anchor="middle" fill="#94a3b8" font-size="10" font-weight="bold">水平基準</text>
+
+                        <!-- 右側の縦軸（日本円：上が円高、下が円安）※ドル高・ドル安の矢印は削除 -->
+                        <line x1="386" y1="44" x2="386" y2="131" stroke="#2563eb" stroke-width="2.5" marker-start="url(#arrowUpBlue)" />
+                        <line x1="386" y1="139" x2="386" y2="226" stroke="#e11d48" stroke-width="2.5" marker-end="url(#arrowDownRose)" />
+                        <rect x="358" y="16" width="56" height="22" rx="6" fill="#dbeafe" />
+                        <text x="386" y="31" text-anchor="middle" fill="#1d4ed8" font-size="13" font-weight="900">円高</text>
+                        <rect x="358" y="230" width="56" height="22" rx="6" fill="#ffe4e6" />
+                        <text x="386" y="245" text-anchor="middle" fill="#be123c" font-size="13" font-weight="900">円安</text>
+
+                        <!-- 支点（中央の三角形） -->
+                        <polygon points="210,137 184,200 236,200" fill="#475569" />
+                        <rect x="155" y="200" width="110" height="10" rx="5" fill="#334155" />
+                        <circle cx="210" cy="137" r="7" fill="#ffffff" stroke="#334155" stroke-width="3" />
+
+                        <!-- 回転するシーソー本体（支点 210, 135） -->
+                        <g id="seesawBeam" class="seesaw-beam" style="transform-origin: 210px 135px;">
+                            <!-- シーソー板 -->
+                            <rect x="65" y="129" width="290" height="12" rx="6" fill="#64748b" />
+
+                            <!-- 左端：米ドル ($1) -->
+                            <g transform="translate(96, 129)">
+                                <g id="leftDollarWeight" class="seesaw-counter-rotate">
+                                    <rect x="-35" y="-62" width="70" height="58" rx="14" fill="#d97706" stroke="#ffffff" stroke-width="3" />
+                                    <text x="0" y="-35" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="900">米ドル</text>
+                                    <text x="0" y="-16" text-anchor="middle" fill="#fef3c7" font-size="13" font-weight="900">$1</text>
+                                </g>
+                            </g>
+
+                            <!-- 右端：日本円 (¥) -->
+                            <g transform="translate(324, 129)">
+                                <g id="rightYenWeight" class="seesaw-counter-rotate">
+                                    <rect x="-35" y="-62" width="70" height="58" rx="14" fill="#2563eb" stroke="#ffffff" stroke-width="3" />
+                                    <text x="0" y="-35" text-anchor="middle" fill="#ffffff" font-size="14" font-weight="900">日本円</text>
+                                    <text x="0" y="-16" text-anchor="middle" fill="#dbeafe" font-size="13" font-weight="900">¥</text>
+                                </g>
+                            </g>
+                        </g>
+                    </svg>
+
+                    <!-- シーソー状態ステータス（1ドル＝〇〇円 ＋ ドル安／ドル高の強調表示） -->
+                    <div id="seesawStatusCard" class="w-full mt-2 p-3.5 rounded-xl bg-white border border-slate-200 text-center transition-colors">
+                        <div id="seesawLabel" class="text-base font-black text-slate-800 leading-snug">つり合い（基準：1ドル＝100円）</div>
+                        <div id="seesawSubLabel" class="text-xs text-slate-600 mt-1">左の「米ドル」と右の「日本円」が水平につり合っています</div>
+                    </div>
+                </div>
+
+                <!-- 視覚ガイド -->
+                <div class="grid grid-cols-2 gap-2.5 text-xs">
+                    <div class="p-3 rounded-xl bg-blue-50 border border-blue-100">
+                        <div class="font-black text-blue-800">右の「円」が上 ＝ 円高</div>
+                        <div class="text-blue-700 mt-0.5">円高・ドル安（円の価値が高い！）</div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-rose-50 border border-rose-100">
+                        <div class="font-black text-rose-800">右の「円」が下 ＝ 円安</div>
+                        <div class="text-rose-700 mt-0.5">円安・ドル高（円の価値が安い！）</div>
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <!-- 3. 輸出・輸入の損得クイズ表（「得」「損」2択アニメーション判定） -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                <div>
+                    <span class="text-xs font-black tracking-wider text-purple-700 bg-purple-50 px-2.5 py-1 rounded-lg">視覚化 ③：損得クイズ（2択チャレンジ）</span>
+                    <h3 class="text-lg sm:text-xl font-black text-slate-800 mt-1.5">輸出・輸入の損得クイズ表</h3>
+                </div>
+                <div class="text-xs font-bold text-slate-600 bg-slate-100 px-3 py-1.5 rounded-xl">
+                    基準（1ドル＝100円）と比べて「得」か「損」か選んでみよう！
+                </div>
+            </div>
+
+            <!-- 基準レート(100円)のときの案内バナー -->
+            <div id="baselineNotice" class="bg-amber-50 border-2 border-amber-200 rounded-2xl p-5 text-center space-y-3">
+                <div class="text-2xl">⚖️</div>
+                <div class="text-base font-black text-amber-950">
+                    現在は基準レート（1ドル＝100円）なので、損も得もありません！
+                </div>
+                <p class="text-xs sm:text-sm text-amber-900">
+                    上のボタンやスライダーで<strong>「円高（80円）」</strong>または<strong>「円安（150円・200円）」</strong>に動かすと、4つのシーンの「得・損」クイズに挑戦できます！
+                </p>
+                <div class="flex flex-wrap justify-center gap-2 pt-1">
+                    <button onclick="setRate(80)" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-black bg-blue-600 text-white hover:bg-blue-700 transition cursor-pointer shadow-xs">
+                        超円高 (80円) で試す →
+                    </button>
+                    <button onclick="setRate(150)" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-black bg-orange-600 text-white hover:bg-orange-700 transition cursor-pointer shadow-xs">
+                        円安 (150円) で試す →
+                    </button>
+                </div>
+            </div>
+
+            <!-- クイズテーブル（rate != 100 のときに表示） -->
+            <div id="quizTableWrapper" class="hidden overflow-x-auto rounded-2xl border border-slate-200">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-100 text-slate-700 text-xs sm:text-sm border-b border-slate-200">
+                            <th class="py-3.5 px-4 font-black">シチュエーション（取引内容）</th>
+                            <th class="py-3.5 px-4 font-black text-right">基準(100円)のとき</th>
+                            <th class="py-3.5 px-4 font-black text-right bg-indigo-50/60">今(<span id="quizRateHeader">150</span>円)の金額</th>
+                            <th class="py-3.5 px-4 font-black text-center min-w-[230px]">あなたの判定（損・得）</th>
+                        </tr>
+                    </thead>
+                    <tbody id="quizTableBody" class="divide-y divide-slate-200 text-xs sm:text-sm">
+                        <!-- JSで動的に生成 -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        const BASE_RATE = 100;
+        let currentRate = 100;
+
+        // 4つの実生活シチュエーションデータ
+        const scenarios = [
+            {
+                id: 'iphone',
+                tag: '輸入（買う）',
+                tagClass: 'bg-sky-100 text-sky-800',
+                icon: '📱',
+                title: '1,000ドルの最新スマホを買う',
+                desc: '海外製品を日本円で買うときの支払い額',
+                usd: 1000,
+                role: 'buyer', // 支払う側：金額が安くなれば「得」、高くなれば「損」
+                unitSuffix: '円'
+            },
+            {
+                id: 'game',
+                tag: '輸入（課金）',
+                tagClass: 'bg-sky-100 text-sky-800',
+                icon: '🎮',
+                title: '海外ゲームに10ドル課金する',
+                desc: 'ドル建てのアイテム購入にかかる円',
+                usd: 10,
+                role: 'buyer',
+                unitSuffix: '円'
+            },
+            {
+                id: 'car',
+                tag: '輸出（売る）',
+                tagClass: 'bg-amber-100 text-amber-800',
+                icon: '🚗',
+                title: '日本の自動車メーカーがアメリカで1万ドルの車を売る',
+                desc: '受け取った1万ドルを日本円に換えた売上',
+                usd: 10000,
+                role: 'seller', // 受け取る側：金額が増えれば「得」、減れば「損」
+                unitSuffix: '円'
+            },
+            {
+                id: 'inbound',
+                tag: 'インバウンド',
+                tagClass: 'bg-emerald-100 text-emerald-800',
+                icon: '🧳',
+                title: '外国人観光客が日本で100ドル分買い物する',
+                desc: '日本で使えるおこづかい（日本の観光収入）',
+                usd: 100,
+                role: 'seller',
+                unitSuffix: '円分使える'
+            }
+        ];
+
+        // レート変更処理（すべての視覚要素とクイズをリセット更新）
+        function setRate(rate) {
+            currentRate = rate;
+
+            // スライダーと数値表示の更新
+            document.getElementById('rateSlider').value = rate;
+            document.getElementById('rateDisplay').textContent = rate;
+            document.getElementById('pileYenTotal').textContent = rate;
+            document.getElementById('quizRateHeader').textContent = rate;
+
+            // プリセットボタンの強調表示
+            document.querySelectorAll('.preset-btn').forEach(btn => {
+                const btnRate = Number(btn.getAttribute('data-rate'));
+                if (btnRate === rate) {
+                    btn.classList.add('border-slate-900', 'bg-slate-50', 'ring-2', 'ring-slate-300');
+                    btn.classList.remove('border-slate-200', 'bg-white');
+                } else {
+                    btn.classList.remove('border-slate-900', 'bg-slate-50', 'ring-2', 'ring-slate-300');
+                    btn.classList.add('border-slate-200', 'bg-white');
+                }
+            });
+
+            updateZoneBadge(rate);
+            updateBlocksAndPower(rate);
+            updateSeesaw(rate);
+            renderQuizTable(rate);
+        }
+
+        // ゾーンバッジの更新
+        function updateZoneBadge(rate) {
+            const badge = document.getElementById('zoneBadge');
+            const display = document.getElementById('rateDisplay');
+
+            if (rate < BASE_RATE) {
+                badge.textContent = '円高ゾーン';
+                badge.className = 'px-3 py-1 rounded-xl text-xs sm:text-sm font-black bg-blue-600 text-white';
+                display.className = 'text-blue-600';
+            } else if (rate > BASE_RATE) {
+                badge.textContent = '円安ゾーン';
+                badge.className = 'px-3 py-1 rounded-xl text-xs sm:text-sm font-black bg-rose-600 text-white';
+                display.className = 'text-rose-600';
+            } else {
+                badge.textContent = '基準レート';
+                badge.className = 'px-3 py-1 rounded-xl text-xs sm:text-sm font-black bg-slate-200 text-slate-700';
+                display.className = 'text-slate-900';
+            }
+        }
+
+        // 視覚化 ①：円ブロックの山 & 円パワーゲージ
+        function updateBlocksAndPower(rate) {
+            const blockCount = Math.round(rate / 10); // 50円=5個 〜 250円=25個
+            const pileEl = document.getElementById('yenBlockPile');
+            const badgeEl = document.getElementById('blockCountBadge');
+            const calloutEl = document.getElementById('blockCalloutText');
+
+            badgeEl.textContent = `10円ブロック ${blockCount}個`;
+
+            if (rate < BASE_RATE) {
+                calloutEl.innerHTML = `<span class="text-blue-600 font-black">円高 ＝ 少ないブロック（${blockCount}個）で済む！</span> 円パワーが強い証拠です。`;
+                badgeEl.className = 'mb-2 text-xs font-black text-blue-700 bg-blue-100 px-3 py-0.5 rounded-full';
+            } else if (rate > BASE_RATE) {
+                calloutEl.innerHTML = `<span class="text-rose-600 font-black">円安 ＝ ブロックの山が大量（${blockCount}個）に必要！</span> 円パワーが弱まっています。`;
+                badgeEl.className = 'mb-2 text-xs font-black text-rose-700 bg-rose-100 px-3 py-0.5 rounded-full';
+            } else {
+                calloutEl.innerHTML = `基準：1ドルを手に入れるのに、10円ブロックが<strong class="text-slate-900">10個</strong>必要です。`;
+                badgeEl.className = 'mb-2 text-xs font-black text-slate-700 bg-slate-200 px-3 py-0.5 rounded-full';
+            }
+
+            // ブロックを最大3列で積み上げ描画（5個〜25個が視覚的に見やすく山になる）
+            pileEl.innerHTML = '';
+            const cols = blockCount > 16 ? 3 : 2;
+            const rows = Math.ceil(blockCount / cols);
+
+            for (let r = 0; r < rows; r++) {
+                const rowDiv = document.createElement('div');
+                rowDiv.className = 'flex items-center justify-center gap-1 w-full';
+                const remaining = blockCount - r * cols;
+                const countInRow = Math.min(cols, remaining);
+
+                for (let c = 0; c < countInRow; c++) {
+                    const block = document.createElement('div');
+                    let colorStyle = 'bg-slate-400 border-slate-600 text-white';
+                    if (rate < BASE_RATE) {
+                        colorStyle = 'bg-blue-500 border-blue-700 text-white';
+                    } else if (rate > BASE_RATE) {
+                        colorStyle = 'bg-rose-500 border-rose-700 text-white';
+                    }
+
+                    block.className = `block-item flex-1 max-w-[54px] h-5 rounded-md border-b-2 font-num font-black text-[10px] flex items-center justify-center shadow-2xs ${colorStyle}`;
+                    block.style.animationDelay = `${(r * cols + c) * 12}ms`;
+                    block.textContent = '10円';
+                    rowDiv.appendChild(block);
+                }
+                pileEl.appendChild(rowDiv);
+            }
+
+            // RPG風 円パワーゲージ計算 (50円→100%, 100円→65%, 250円→10%)
+            let powerPct = 65;
+            if (rate <= BASE_RATE) {
+                powerPct = Math.round(65 + ((BASE_RATE - rate) / 50) * 35);
+            } else {
+                powerPct = Math.max(10, Math.round(65 - ((rate - BASE_RATE) / 150) * 55));
+            }
+
+            const powerBar = document.getElementById('powerBar');
+            const powerText = document.getElementById('powerValueText');
+            powerBar.style.width = `${powerPct}%`;
+
+            if (rate < BASE_RATE) {
+                powerBar.className = 'h-full rounded-full transition-all duration-500 bg-gradient-to-r from-blue-500 to-cyan-400';
+                powerText.className = 'text-sm font-black text-blue-600';
+                powerText.textContent = `ハイパワー！（買う力 ${powerPct}%）`;
+            } else if (rate > BASE_RATE) {
+                powerBar.className = 'h-full rounded-full transition-all duration-500 bg-gradient-to-r from-rose-500 to-orange-400';
+                powerText.className = 'text-sm font-black text-rose-600';
+                powerText.textContent = `パワーダウン…（買う力 ${powerPct}%）`;
+            } else {
+                powerBar.className = 'h-full rounded-full transition-all duration-500 bg-emerald-500';
+                powerText.className = 'text-sm font-black text-slate-700';
+                powerText.textContent = `標準パワー（買う力 ${powerPct}%）`;
+            }
+        }
+
+        // 視覚化 ②：シーソー（左側：米ドル / 右側：日本円）
+        function updateSeesaw(rate) {
+            // 円高 (rate < 100) → 左側(米ドル)が下、右側(日本円)が上 → 負の角度(反時計回り)
+            // 円安 (rate > 100) → 左側(米ドル)が上、右側(日本円)が下 → 正の角度(時計回り)
+            let angle = 0;
+            if (rate < BASE_RATE) {
+                angle = -((BASE_RATE - rate) / 50) * 32; // 最大 -32度（急角度で右の円が上へ）
+            } else if (rate > BASE_RATE) {
+                angle = ((rate - BASE_RATE) / 150) * 34; // 最大 +34度（急角度で右の円が下へ）
+            }
+
+            const beam = document.getElementById('seesawBeam');
+            const leftDollar = document.getElementById('leftDollarWeight');
+            const rightYen = document.getElementById('rightYenWeight');
+
+            beam.style.transform = `rotate(${angle}deg)`;
+            // 箱が傾きすぎないよう逆回転で水平を維持
+            leftDollar.style.transform = `rotate(${-angle}deg)`;
+            rightYen.style.transform = `rotate(${-angle}deg)`;
+
+            const label = document.getElementById('seesawLabel');
+            const subLabel = document.getElementById('seesawSubLabel');
+            const card = document.getElementById('seesawStatusCard');
+
+            if (rate < BASE_RATE) {
+                label.innerHTML = `
+                    <div class="text-sm sm:text-base font-black text-blue-700">▲ 円高（1ドル＝${rate}円）</div>
+                    <div class="mt-0.5 text-sm font-bold text-slate-700">
+                        <span class="text-2xl sm:text-3xl font-black text-blue-600 underline decoration-blue-300 decoration-4 underline-offset-4">ドル</span>が<span class="text-2xl sm:text-3xl font-black text-blue-600 underline decoration-blue-300 decoration-4 underline-offset-4">安</span>くなっている！
+                    </div>
+                `;
+                subLabel.textContent = '右の「日本円」が上の【円高】ゾーンへ上がり、左の「米ドル」が下へ下がりました！';
+                card.className = 'w-full mt-2 p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-center transition-colors';
+            } else if (rate > BASE_RATE) {
+                label.innerHTML = `
+                    <div class="text-sm sm:text-base font-black text-rose-700">▼ 円安（1ドル＝${rate}円）</div>
+                    <div class="mt-0.5 text-sm font-bold text-slate-700">
+                        <span class="text-2xl sm:text-3xl font-black text-amber-600 underline decoration-amber-300 decoration-4 underline-offset-4">ドル</span>が<span class="text-2xl sm:text-3xl font-black text-amber-600 underline decoration-amber-300 decoration-4 underline-offset-4">高</span>くなっている！
+                    </div>
+                `;
+                subLabel.textContent = '右の「日本円」が下の【円安】ゾーンへ下がり、左の「米ドル」が上へ上がりました！';
+                card.className = 'w-full mt-2 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-center transition-colors';
+            } else {
+                label.innerHTML = `
+                    <div class="text-base font-black text-slate-800">つり合い（基準：1ドル＝100円）</div>
+                    <div class="text-xs font-bold text-slate-500 mt-0.5">円とドルの価値が水平につり合っています</div>
+                `;
+                subLabel.textContent = '左の「米ドル」と右の「日本円」が基準ライン上に並んでいます';
+                card.className = 'w-full mt-2 p-3.5 rounded-xl bg-white border border-slate-200 text-center transition-colors';
+            }
+        }
+
+        // 視覚化 ③：損得2択クイズテーブル描画
+        function renderQuizTable(rate) {
+            const notice = document.getElementById('baselineNotice');
+            const wrapper = document.getElementById('quizTableWrapper');
+            const tbody = document.getElementById('quizTableBody');
+
+            if (rate === BASE_RATE) {
+                notice.classList.remove('hidden');
+                wrapper.classList.add('hidden');
+                return;
+            }
+
+            notice.classList.add('hidden');
+            wrapper.classList.remove('hidden');
+            tbody.innerHTML = '';
+
+            scenarios.forEach(item => {
+                const baseYen = item.usd * BASE_RATE;
+                const nowYen = item.usd * rate;
+
+                // 正解の判定（'gain' = 得, 'loss' = 損）
+                let correctAnswer = 'gain';
+                let reasonText = '';
+                let hintText = '';
+
+                if (item.role === 'buyer') {
+                    // 買う側（支払う金額が減れば得、増えれば損）
+                    if (nowYen < baseYen) {
+                        correctAnswer = 'gain';
+                        reasonText = `支払う円が ${(baseYen - nowYen).toLocaleString()}円 安くなったから！`;
+                        hintText = '買う立場なので、支払う円が安くなると嬉しいね！';
+                    } else {
+                        correctAnswer = 'loss';
+                        reasonText = `支払う円が ${(nowYen - baseYen).toLocaleString()}円 高くなったから！`;
+                        hintText = '買う立場なのに、前よりたくさん円を払う必要があるよ！';
+                    }
+                } else {
+                    // 売る・受け取る側（入ってくる円が増えれば得、減れば損）
+                    if (nowYen > baseYen) {
+                        correctAnswer = 'gain';
+                        reasonText = `入ってくる円が ${(nowYen - baseYen).toLocaleString()}円 増えたから！`;
+                        hintText = '売る・迎える立場なので、入ってくる円が増えると嬉しいね！';
+                    } else {
+                        correctAnswer = 'loss';
+                        reasonText = `入ってくる円が ${(baseYen - nowYen).toLocaleString()}円 減ったから！`;
+                        hintText = '前より日本円での売上・使える金額が減ってしまったよ！';
+                    }
+                }
+
+                const tr = document.createElement('tr');
+                tr.id = `row-${item.id}`;
+                tr.className = 'transition-colors duration-300 bg-white';
+                tr.innerHTML = `
+                    <td class="py-4 px-4">
+                        <div class="flex items-start gap-2.5">
+                            <span class="text-2xl leading-none mt-0.5">${item.icon}</span>
+                            <div>
+                                <span class="inline-block px-2 py-0.5 rounded text-[11px] font-black mb-1 ${item.tagClass}">${item.tag}</span>
+                                <div class="font-black text-slate-900">${item.title}</div>
+                                <div class="text-xs text-slate-500 mt-0.5">${item.desc}</div>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="py-4 px-4 text-right font-num font-bold text-slate-500 whitespace-nowrap">
+                        ${baseYen.toLocaleString()}${item.unitSuffix}
+                    </td>
+                    <td class="py-4 px-4 text-right font-num font-black text-base text-slate-900 bg-indigo-50/40 whitespace-nowrap">
+                        ${nowYen.toLocaleString()}${item.unitSuffix}
+                    </td>
+                    <td class="py-4 px-4 text-center">
+                        <div id="choice-box-${item.id}" class="flex flex-col items-center justify-center gap-2">
+                            <div class="flex items-center justify-center gap-2.5">
+                                <button onclick="checkQuizAnswer('${item.id}', 'gain', '${correctAnswer}', '${reasonText}', '${hintText}')"
+                                    class="px-5 py-2.5 rounded-xl font-black text-sm bg-emerald-50 text-emerald-700 border-2 border-emerald-300 hover:bg-emerald-500 hover:text-white hover:border-emerald-600 transition cursor-pointer shadow-2xs">
+                                    得
+                                </button>
+                                <button onclick="checkQuizAnswer('${item.id}', 'loss', '${correctAnswer}', '${reasonText}', '${hintText}')"
+                                    class="px-5 py-2.5 rounded-xl font-black text-sm bg-rose-50 text-rose-700 border-2 border-rose-300 hover:bg-rose-500 hover:text-white hover:border-rose-600 transition cursor-pointer shadow-2xs">
+                                    損
+                                </button>
+                            </div>
+                            <div id="feedback-${item.id}" class="text-xs font-bold text-slate-400">
+                                どちらか選んでね！
+                            </div>
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // クイズ回答チェック＆アニメーション実行
+        function checkQuizAnswer(id, userChoice, correctAnswer, reasonText, hintText) {
+            const row = document.getElementById(`row-${id}`);
+            const choiceBox = document.getElementById(`choice-box-${id}`);
+            const feedback = document.getElementById(`feedback-${id}`);
+
+            // アニメーションクラスを一度リセットして再トリガー可能にする
+            choiceBox.classList.remove('anim-correct', 'anim-wrong');
+            void choiceBox.offsetWidth; // リフロー強制
+
+            if (userChoice === correctAnswer) {
+                const labelText = correctAnswer === 'gain' ? '「得」' : '「損」';
+                row.className = 'transition-colors duration-300 bg-emerald-50/80';
+                choiceBox.classList.add('anim-correct');
+                choiceBox.innerHTML = `
+                    <div class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 text-white font-black text-sm shadow-sm">
+                        <span>⭕ 合ってる！</span>
+                        <span class="bg-white/20 px-2 py-0.5 rounded text-xs">${labelText}</span>
+                    </div>
+                    <div class="text-xs font-bold text-emerald-800 mt-1">${reasonText}</div>
+                `;
+            } else {
+                row.className = 'transition-colors duration-300 bg-rose-50/70';
+                choiceBox.classList.add('anim-wrong');
+                feedback.className = 'text-xs font-black text-rose-600 mt-1';
+                feedback.innerHTML = `❌ 間違ってる！ <span class="font-medium text-rose-700 block sm:inline">（ヒント：${hintText}）</span>`;
+            }
+        }
+
+        // 初期起動
+        window.onload = function () {
+            setRate(100);
+        };
+    </script>
+</body>
+</html>
